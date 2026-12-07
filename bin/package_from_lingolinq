@@ -25,12 +25,13 @@ if [[ "$API_HOST" == "https://app.lingolinq.com" ]]; then
   SETTINGS_HOST="$PROD_HOST"
 fi
 
-mkdir -p "$WWW/images/logos" "$WWW/images/emergency" "$WWW/fonts" "$WWW/assets/icons" "$WWW/locales" "$WWW/css"
+mkdir -p "$WWW/images/logos" "$WWW/images/emergency" "$WWW/fonts" "$WWW/assets/icons" "$WWW/locales" "$WWW/css" "$WWW/avatars"
 cp "$LL"/public/images/* "$WWW/images/" 2>/dev/null || true
 cp "$LL"/public/images/logos/* "$WWW/images/logos/" 2>/dev/null || true
 cp "$LL"/public/images/emergency/* "$WWW/images/emergency/" 2>/dev/null || true
 cp "$LL"/public/fonts/* "$WWW/fonts/" 2>/dev/null || true
 cp "$LL"/public/icons/* "$WWW/assets/icons/" 2>/dev/null || true
+cp "$LL"/public/avatars/* "$WWW/avatars/" 2>/dev/null || true
 cp "$LL"/public/locales/* "$WWW/locales/" 2>/dev/null || true
 
 package_from_local() {
