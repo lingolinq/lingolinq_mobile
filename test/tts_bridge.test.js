@@ -43,6 +43,20 @@ test('the iOS text-to-speech patch uses the app session and playback', () => {
   assert.match(PATCH, /notifyOthersOnDeactivation/);
 });
 
+// An AAC user losing a word is the worst outcome: when the app session cannot be set up (a call, a Siri
+// interruption), the word is spoken on the synthesizer's own session rather than the call rejected.
+test('the iOS text-to-speech patch speaks anyway when the audio session cannot be set up', () => {
+  assert.match(PATCH, /\} catch \{[\s\S]*?usesApplicationAudioSession = false/);
+  assert.doesNotMatch(PATCH, /^\+\s*throw error/m);
+});
+
+test('the iOS text-to-speech patch keeps the audio session on between quick taps', () => {
+  // Switching the session off and on for every word delays each word, so a
+  // quick next tap stops the previous word before it finishes.
+  assert.match(PATCH, /releaseAudioSessionIfIdle\(\) \{[\s\S]*?asyncAfter[\s\S]*?setActive\(false/);
+  assert.match(PATCH, /gen == self\.releaseGeneration, self\.calls\.isEmpty, !self\.holdSession/);
+});
+
 test('native speak asks for the playback audio category', async () => {
   const speakCalls = [];
   let resolveSpeak;

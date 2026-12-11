@@ -1,8 +1,8 @@
 diff --git a/node_modules/@capacitor-community/text-to-speech/ios/Sources/TextToSpeechPlugin/TextToSpeech.swift b/node_modules/@capacitor-community/text-to-speech/ios/Sources/TextToSpeechPlugin/TextToSpeech.swift
-index 7c19904..de2b59a 100644
+index 7c19904..d2b38ed 100644
 --- a/node_modules/@capacitor-community/text-to-speech/ios/Sources/TextToSpeechPlugin/TextToSpeech.swift
 +++ b/node_modules/@capacitor-community/text-to-speech/ios/Sources/TextToSpeechPlugin/TextToSpeech.swift
-@@ -8,11 +8,19 @@ enum QUEUE_STRATEGY: Int {
+@@ -8,11 +8,22 @@ enum QUEUE_STRATEGY: Int {
  @objc public class TextToSpeech: NSObject, AVSpeechSynthesizerDelegate {
      let synthesizer = AVSpeechSynthesizer()
      var calls: [CAPPluginCall] = []
@@ -10,6 +10,9 @@ index 7c19904..de2b59a 100644
 +    // synchronous or cross-thread cancel cannot deactivate the session that
 +    // utterance is about to use.
 +    var holdSession = false
++    // Bumped on every speak and every idle moment, so only the newest
++    // deferred release can switch the session off.
++    var releaseGeneration = 0
      let queue = DispatchQueue(label: "backgroundAudioSetup", qos: .userInitiated, attributes: [], autoreleaseFrequency: .inherit, target: nil)
  
      override init() {
@@ -23,29 +26,40 @@ index 7c19904..de2b59a 100644
          self.synthesizer.delegate = self
      }
  
-@@ -25,10 +33,21 @@ enum QUEUE_STRATEGY: Int {
+@@ -25,10 +36,32 @@ enum QUEUE_STRATEGY: Int {
      }
  
      @objc public func speak(_ text: String, _ lang: String, _ rate: Float, _ pitch: Float, _ category: String, _ volume: Float, _ voice: Int, _ queueStrategy: Int, _ call: CAPPluginCall) throws {
 +        holdSession = true
++        releaseGeneration += 1
          if queueStrategy == QUEUE_STRATEGY.QUEUE_FLUSH.rawValue {
              self.synthesizer.stopSpeaking(at: .immediate)
          }
 +        do {
-+            // Before enqueueing, so a session error rejects this call instead
-+            // of leaving it stuck in `calls`.
 +            try configureAudioSession(category)
++            // Back on the app session once nothing queued is still using the
++            // fallback below, so no utterance switches session mid-queue.
++            // Only after the fallback was used: normal speech never touches
++            // the setting between a stop and the next word.
++            if calls.isEmpty && !self.synthesizer.usesApplicationAudioSession {
++                self.synthesizer.usesApplicationAudioSession = true
++            }
 +        } catch {
-+            holdSession = false
-+            releaseAudioSessionIfIdle()
-+            throw error
++            // The app session could not be set up (for example during a call
++            // or a Siri interruption). Speak anyway on the synthesizer's own
++            // session, as the unpatched plugin always did: the word may follow
++            // the Ring/Silent switch, but it is spoken once and the delegate
++            // still reports it finished, so the call resolves. Rejecting here
++            // silenced the word instead.
++            print("TextToSpeech: audio session setup failed, speaking on the synthesizer's own session: \(error)")
++            self.synthesizer.usesApplicationAudioSession = false
 +        }
          self.calls.append(call)
 +        holdSession = false
  
          let utterance = AVSpeechUtterance(string: text)
          utterance.voice = AVSpeechSynthesisVoice(language: lang)
-@@ -50,6 +69,7 @@ enum QUEUE_STRATEGY: Int {
+@@ -50,6 +83,7 @@ enum QUEUE_STRATEGY: Int {
  
      @objc public func stop() {
          synthesizer.stopSpeaking(at: .immediate)
@@ -53,7 +67,7 @@ index 7c19904..de2b59a 100644
      }
  
      @objc public func getSupportedLanguages() -> [String] {
-@@ -72,11 +92,32 @@ enum QUEUE_STRATEGY: Int {
+@@ -72,11 +106,40 @@ enum QUEUE_STRATEGY: Int {
          return rate * baseRate
      }
  
@@ -71,9 +85,17 @@ index 7c19904..de2b59a 100644
 +        try session.setActive(true)
 +    }
 +
++    // Deferred by a second so quick taps keep the session on. Switching it
++    // off and on for every word delays each word, and the app stops the
++    // previous word on each tap, so the delay cut words off.
 +    @objc private func releaseAudioSessionIfIdle() {
 +        guard calls.isEmpty, !holdSession else { return }
-+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
++        releaseGeneration += 1
++        let gen = releaseGeneration
++        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
++            guard let self = self, gen == self.releaseGeneration, self.calls.isEmpty, !self.holdSession else { return }
++            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
++        }
 +    }
 +
      @objc private func resolveCurrentCall() {
