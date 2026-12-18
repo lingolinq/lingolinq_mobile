@@ -52,3 +52,63 @@ try {
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }
+
+// Release APKs package these files. Fail the release build when they still
+// name a local Rails host. Debug builds skip this so a :local sync can install.
+tasks.register('checkReleaseHosts') {
+    group = 'verification'
+    description = 'Fail a release build when packaged assets name a local API or navigation host.'
+    def initFile = layout.projectDirectory.file('src/main/assets/public/init.js')
+    def settingsFile = layout.projectDirectory.file('src/main/assets/public/domain_settings.js')
+    def configFile = layout.projectDirectory.file('src/main/assets/capacitor.config.json')
+    inputs.files(initFile, settingsFile, configFile)
+    doLast {
+        def localHosts = ['localhost', '127.0.0.1', '10.0.2.2'] as Set
+        def hostOf = { String value ->
+            value.replaceFirst(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, '').split('/')[0].split(':')[0]
+        }
+        def rejectLocal = { String value, String label ->
+            def host = hostOf(value)
+            if (localHosts.contains(host)) {
+                throw new GradleException(label + ' names a local host: ' + value)
+            }
+        }
+
+        [initFile, settingsFile, configFile].each { asset ->
+            if (!asset.asFile.exists()) {
+                throw new GradleException(
+                    asset.asFile.name + ' is missing. Run cap sync before a release build.'
+                )
+            }
+        }
+
+        def initText = initFile.asFile.getText('UTF-8')
+        def api = (initText =~ /api_host\s*:\s*"([^"]*)"/)
+        if (!api.find()) {
+            throw new GradleException('src/main/assets/public/init.js is missing api_host')
+        }
+        rejectLocal(api.group(1), 'api_host')
+
+        def settingsText = settingsFile.asFile.getText('UTF-8')
+        def settingsHost = (settingsText =~ /"host"\s*:\s*"([^"]*)"/)
+        if (!settingsHost.find()) {
+            throw new GradleException('src/main/assets/public/domain_settings.js is missing host')
+        }
+        rejectLocal(settingsHost.group(1), 'domain_settings host')
+
+        def config = new groovy.json.JsonSlurper().parseText(configFile.asFile.getText('UTF-8'))
+        def nav = config?.server?.allowNavigation
+        if (!(nav instanceof List)) {
+            throw new GradleException('src/main/assets/capacitor.config.json is missing allowNavigation')
+        }
+        nav.each { entry ->
+            rejectLocal(entry.toString(), 'allowNavigation')
+        }
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType('release')) { variant ->
+        variant.lifecycleTasks.registerPreBuild(tasks.named('checkReleaseHosts'))
+    }
+}
