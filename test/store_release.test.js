@@ -1,5 +1,5 @@
 // Store-release checks for issue #4: backup exclusion, encryption left off,
-// and release allowNavigation. Node's built-in runner (`npm test`).
+// release allowNavigation, and local-host bootstrap. Node's built-in runner (`npm test`).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -9,6 +9,14 @@ const ROOT = path.join(__dirname, '..');
 
 function read(rel) {
   return fs.readFileSync(path.join(ROOT, rel), 'utf8');
+}
+
+function readIfPresent(rel) {
+  const full = path.join(ROOT, rel);
+  if (!fs.existsSync(full)) {
+    return null;
+  }
+  return fs.readFileSync(full, 'utf8');
 }
 
 function loadCapacitorConfig(devNav) {
@@ -59,6 +67,91 @@ test('a store sync does not grant navigation to local dev hosts', function() {
   const local = loadCapacitorConfig(true);
   for (const host of DEV_HOSTS) {
     assert.equal(local.server.allowNavigation.includes(host), true, host);
+  }
+});
+
+function hostName(value) {
+  const withoutScheme = String(value).replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  return withoutScheme.split('/')[0].split(':')[0];
+}
+
+function assertRemoteHost(value, label) {
+  assert.equal(DEV_HOSTS.includes(hostName(value)), false, label + ': ' + value);
+}
+
+function apiHostFrom(text, rel) {
+  const match = text.match(/api_host\s*:\s*"([^"]*)"/);
+  assert.ok(match, rel + ' missing api_host');
+  return match[1];
+}
+
+function domainHostFrom(text, rel) {
+  const match = text.match(/"host"\s*:\s*"([^"]*)"/);
+  assert.ok(match, rel + ' missing host');
+  return match[1];
+}
+
+function allowNavigationFrom(text, rel) {
+  const config = JSON.parse(text);
+  if (!config.server || !Object.prototype.hasOwnProperty.call(config.server, 'allowNavigation')) {
+    return null;
+  }
+  assert.ok(Array.isArray(config.server.allowNavigation), rel + ' allowNavigation');
+  return config.server.allowNavigation;
+}
+
+const RELEASE_NAV = ['app.lingolinq.com', '*.lingolinq.com', '*.lingolinq-aac.com'];
+
+test('committed api_host, domain_settings, and allowNavigation do not name a local host', function() {
+  assertRemoteHost(apiHostFrom(read('www/init.js'), 'www/init.js'), 'www/init.js');
+  assertRemoteHost(domainHostFrom(read('www/domain_settings.js'), 'www/domain_settings.js'), 'www/domain_settings.js');
+
+  // cap sync writes these and gitignores them. A fresh CI checkout has no copy.
+  // When a local sync has written one, it must not name a local host either.
+  // The release Gradle task checks the Android copies that the APK packages.
+  const generated = [
+    ['android/app/src/main/assets/public/init.js', 'api'],
+    ['android/app/src/main/assets/public/domain_settings.js', 'domain'],
+    ['android/app/src/main/assets/capacitor.config.json', 'nav'],
+    ['ios/App/App/capacitor.config.json', 'nav']
+  ];
+  for (const pair of generated) {
+    const text = readIfPresent(pair[0]);
+    if (!text) {
+      continue;
+    }
+    if (pair[1] === 'api') {
+      assertRemoteHost(apiHostFrom(text, pair[0]), pair[0]);
+    } else if (pair[1] === 'domain') {
+      assertRemoteHost(domainHostFrom(text, pair[0]), pair[0]);
+    } else {
+      const nav = allowNavigationFrom(text, pair[0]);
+      if (!nav) {
+        continue;
+      }
+      for (const entry of nav) {
+        assertRemoteHost(entry, pair[0]);
+      }
+      if (pair[0].indexOf('android/') === 0) {
+        for (const entry of RELEASE_NAV) {
+          assert.ok(nav.includes(entry), entry);
+        }
+      }
+    }
+  }
+});
+
+test('cleartext to local hosts is debug-only', function() {
+  const main = read('android/app/src/main/res/xml/network_security_config.xml');
+  assert.match(main, /<base-config cleartextTrafficPermitted="false"\s*\/>/);
+  for (const host of DEV_HOSTS) {
+    assert.equal(main.includes(host), false, host);
+  }
+
+  const debug = read('android/app/src/debug/res/xml/network_security_config.xml');
+  assert.match(debug, /<domain-config cleartextTrafficPermitted="true">/);
+  for (const host of DEV_HOSTS) {
+    assert.match(debug, new RegExp('<domain includeSubdomains="true">' + host.replace(/\./g, '\\.') + '</domain>'));
   }
 });
 

@@ -55,7 +55,7 @@
   // Capacitor does not use Cordova deviceReady; installed_app is set here before Ember boots.
   window.capabilities = {
     installed_app: true,
-    api_host: "http://localhost:5000",
+    api_host: "https://app.lingolinq.com",
     wait_for_deviceready: false,
     app_id: "com.lingolinq.app",
     native_iap_enabled: false
