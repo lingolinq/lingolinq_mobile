@@ -168,7 +168,7 @@ npm run sync:android    # api_host → https://app.lingolinq.com
 npm run sync:ios
 ```
 
-Do **not** use this while iterating against a local DB. `package:local` and `sync:*:local` rewrite the host to `http://localhost:5000`. After that, `npm test` fails the local-host check until those files are restored. `assembleRelease` fails the same way when the Android asset copies still name a local host. Debug installs do not run that Gradle check.
+Do **not** use this while iterating against a local DB. `package:local` and `sync:*:local` rewrite the host to `http://localhost:5000`. After that, `npm test` fails the local-host check until those files are restored. `assembleRelease` fails the same way when the Android asset copies still name a local host, and an Xcode Release build of the App target fails when the iOS copies do (`ios/App/check_release_hosts.sh`). Debug builds run neither check.
 
 ## Packaging reference
 
@@ -229,7 +229,7 @@ If Studio opens a Windows copy (e.g. `C:\Users\…\AndroidStudioProjects\lingoli
 
 ## Gotchas
 
-- **Prod API in a "dev" APK.** `api_host` is baked at package time. A clean checkout is `https://app.lingolinq.com`. After any sync, `grep api_host www/init.js`. `npm test` fails if `api_host`, the `domain_settings` host, or `allowNavigation` names `localhost`, `127.0.0.1`, or `10.0.2.2`. A local sync writes those hosts, so restore the files before `npm test` or a release build. `assembleRelease` runs the same check on the Android asset copies. Plain HTTP to those three hosts is allowed only in the debug network security config (`android/app/src/debug/res/xml/network_security_config.xml`).
+- **Prod API in a "dev" APK.** `api_host` is baked at package time. A clean checkout is `https://app.lingolinq.com`. After any sync, `grep api_host www/init.js`. `npm test` fails if `api_host`, the `domain_settings` host, or `allowNavigation` names `localhost`, `127.0.0.1`, or `10.0.2.2`. A local sync writes those hosts, so restore the files before `npm test` or a release build. `assembleRelease` runs the same check on the Android asset copies, and the App target's "Check release hosts" build phase on the iOS copies for a Release build. Plain HTTP to those three hosts is allowed only in the debug network security config (`android/app/src/debug/res/xml/network_security_config.xml`).
 - **Incomplete local assets** — ~9MB `application-*.js` can still miss vendor; symptom: `Could not find module ember-inflector`. Use `PACKAGE_SOURCE=prod` or a full precompile.
 - **CORS / "Can't Reach LingoLinq Cloud"**. Keep `CapacitorHttp.enabled: true` in `capacitor.config.js`. Dev Rails CORS allows `localhost` and `capacitor://localhost`. `npm run sync:android` and `npm run sync:ios` leave `localhost`, `127.0.0.1`, and `10.0.2.2` out of `allowNavigation`. The `:local` sync scripts set `CAP_DEV_NAV=1`, which adds those hosts for a dev WebView only.
 - **TTS silence on Android** — System WebView does not implement working `speechSynthesis`; kickoff uses `@capacitor-community/text-to-speech` + `tts_bridge.js`. iOS spoken buttons use that same bridge. A `patch-package` patch makes the iOS plugin honor `category: 'playback'` on the app audio session, so speech stays audible with the Ring/Silent switch on. `npm ci` applies it.
