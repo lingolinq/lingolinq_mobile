@@ -4,11 +4,13 @@
 # same rule: the host of api_host (init.js), of "host" (domain_settings.js) and of every
 # server.allowNavigation entry (capacitor.config.json), with scheme, path and port
 # removed, must not be localhost, 127.0.0.1 or 10.0.2.2, and each file must exist.
-# Only Debug skips this, so a :local sync can still install; any other configuration (Release,
-# or a copy of it made later for TestFlight) is checked. Run from the App target's "Check
-# release hosts" build phase (App.xcodeproj) as /bin/sh <this file>; uses only sed, grep and plutil.
+# Only a Debug build that is not an Archive skips this, so a :local sync can still install; any
+# other configuration (Release, or a copy of it made later for TestFlight) is checked, and so is
+# every Archive (Xcode sets DEPLOYMENT_POSTPROCESSING=YES for one), whatever its configuration.
+# Run from the App target's "Check release hosts" build phase (App.xcodeproj) as
+# /bin/sh <this file>; uses only sed, grep and plutil.
 
-[ "${CONFIGURATION:-}" = "Debug" ] && exit 0
+[ "${CONFIGURATION:-}" = "Debug" ] && [ "${DEPLOYMENT_POSTPROCESSING:-}" != "YES" ] && exit 0
 
 APP_DIR="${SRCROOT:?SRCROOT is not set}/App"
 INIT_FILE="$APP_DIR/public/init.js"
