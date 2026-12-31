@@ -1,0 +1,18 @@
+diff --git a/node_modules/@capacitor/ios/Capacitor/Capacitor/WebViewAssetHandler.swift b/node_modules/@capacitor/ios/Capacitor/Capacitor/WebViewAssetHandler.swift
+index 2e5961d..ed0a4e7 100644
+--- a/node_modules/@capacitor/ios/Capacitor/Capacitor/WebViewAssetHandler.swift
++++ b/node_modules/@capacitor/ios/Capacitor/Capacitor/WebViewAssetHandler.swift
+@@ -150,6 +150,13 @@ open class WebViewAssetHandler: NSObject, WKURLSchemeHandler {
+             urlRequest.url = URL(string: targetUrl)
+         }
+ 
++        // WebKit gives a page's request no time limit, so a connection that dies
++        // without a sign would hold this download until something else ends it.
++        // This counts time without data, not total time: a slow download that
++        // keeps receiving is not cut off. Waiting for a free connection counts
++        // too, which on a slow HTTP/1.1 link can take over a minute.
++        urlRequest.timeoutInterval = min(urlRequest.timeoutInterval, 120)
++
+         let urlSession = URLSession.shared
+         let task = urlSession.dataTask(with: urlRequest) { (data, response, error) in
+             DispatchQueue.main.async {
