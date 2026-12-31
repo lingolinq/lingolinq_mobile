@@ -36,5 +36,5 @@ window.domain_settings={
     "full_domain": true,
     "coppa_parental_consent": true
   },
-  "host": "localhost:5000"
+  "host": "app.lingolinq.com"
 };
