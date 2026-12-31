@@ -108,11 +108,14 @@ test('committed api_host, domain_settings, and allowNavigation do not name a loc
 
   // cap sync writes these and gitignores them. A fresh CI checkout has no copy.
   // When a local sync has written one, it must not name a local host either.
-  // The release Gradle task checks the Android copies that the APK packages.
+  // The release Gradle task checks the Android copies that the APK packages; the
+  // App target's release build phase checks the iOS copies (ios/App/check_release_hosts.sh).
   const generated = [
     ['android/app/src/main/assets/public/init.js', 'api'],
     ['android/app/src/main/assets/public/domain_settings.js', 'domain'],
     ['android/app/src/main/assets/capacitor.config.json', 'nav'],
+    ['ios/App/App/public/init.js', 'api'],
+    ['ios/App/App/public/domain_settings.js', 'domain'],
     ['ios/App/App/capacitor.config.json', 'nav']
   ];
   for (const pair of generated) {
